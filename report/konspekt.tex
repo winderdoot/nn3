@@ -1,0 +1,87 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[polish]{babel}
+\usepackage{polski}
+\usepackage{geometry}
+\geometry{
+    top=2.5cm,
+    bottom=2.5cm,
+    left=2.5cm,
+    right=2.5cm
+}
+
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\pagenumbering{gobble}
+% ==============================================================================
+% STRONA TYTUŁOWA
+% ==============================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{1.5cm}
+    
+    {\scshape\Large Politechnika Warszawska \par}
+    \vspace{0.3cm}
+    {\scshape\large Wydział Matematyki i Nauk Informacyjnych \par}
+    
+    \vspace{3.0cm}
+    
+    {\huge\bfseries Projekt 3: przewidywanie pogody \\[0.3em]na podstawie danych historycznych\par}
+    
+    \vspace{1.0cm}
+    {\Large\itshape Przedmiot: Sieci Neuronowe \par}
+    
+    \vspace{3.5cm}
+    
+    \begin{minipage}[t]{0.48\textwidth}
+        \flushleft
+        \textbf{Autorzy:}\\[0.3em]
+        Jakub Rak\\
+        Krzysztof Radzewicz
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.48\textwidth}
+        \flushright
+        \textbf{Prowadzący:}\\[0.3em]
+        mgr inż. Mikołaj Małkiński
+    \end{minipage}
+    \vfill
+    
+    {\large Warszawa, \today \par}
+\end{titlepage}
+
+% ==============================================================================
+% SPIS TREŚCI
+% ==============================================================================
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+
+\pagenumbering{arabic}
+% ==============================================================================
+% 1. WSTĘP I CEL PROJEKTU
+% ==============================================================================
+\section{Wstęp i cel projektu}
+
+
+% ==============================================================================
+% BIBLIOGRAFIA
+% ==============================================================================
+\begin{thebibliography}{9}
+\bibitem{he_xavier_init}
+The Deep Hub, \emph{He and Xavier Weight Initialization Functions},
+\url{https://medium.com/thedeephub/he-and-xavier-weight-initialization-functions-acedc5322ce5}.
+\end{thebibliography}
+
+\end{document}

@@ -1,4 +1,4 @@
-import nn1_lib
+import src.nn1_lib as nn1_lib
 
 
 def main() -> None:
