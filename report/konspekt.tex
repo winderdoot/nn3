@@ -72,16 +72,171 @@
 % ==============================================================================
 % 1. WSTĘP I CEL PROJEKTU
 % ==============================================================================
-\section{Wstęp i cel projektu}
+\section{Wstęp i opis problemu}
 
+Celem projektu jest zaprojektowanie, zaimplementowanie oraz eksperymentalne zbadanie klasycznej, wielowarstwowej sieci neuronowej (\emph{MLP}) służącej do krótkoterminowego przewidywania wybranych parametrów pogodowych na podstawie danych historycznych. Zbiór danych opracowano na podstawie \emph{Historical Hourly Weather Data}~\cite{kaggle_weather}, zbioru godzinowych obserwacji meteorologicznych z kilkudziesięciu miast USA, Kanady i Izreala.
+
+Zadanie predykcji zostało sformułowane w oparciu o pięciodniowe, zachodzące na siebie \emph{okno} o strukturze \texttt{I I I X O}. Trzy początkowe dni (\texttt{I}) dostarczają cech wejściowych dla modelu, dzień pośredni (\texttt{X}) pozostaje pominięty, natomiast celem predykcji są wybrane wielkości z dnia piątego (\texttt{O}). Pierwszym zadaniem jest regresja średniej dziennej temperatury dnia \texttt{O}. Zgodnie z założeniami projektu predykcję uznaje się za trafioną, gdy błąd bezwzględny nie przekracza $2^\circ\text{C}$, czyli gdy spełniony jest warunek
+\begin{equation}
+    |y - \hat{y}| \le 2^\circ\text{C}.
+\end{equation}
+Tak zdefiniowane kryterium oznacza, że ważniejsze jest unikanie dużych pomyłek niż optymalizowanie predykcji aby były bardzo precyzyjne. Drugim zadaniem jest klasyfikacja binarna wystąpienia silnego wiatru, definiowanego jako pojawienie się w dniu \texttt{O} co najmniej jednego godzinowego pomiaru o prędkości równej co najmniej $6\text{ m/s}$. Skuteczność tej klasyfikacji oceniana jest za pomocą pola pod krzywą ROC (\emph{AUC}).
+
+Testowane modele będą tradycyjnym perceptronem wielowarstwowym, uczonym metodą propagacji wstecznej błędu. W rozwiązaniu nie stosuje się bardziej zaawansowanych technik głębokiego uczenia. Sieć MLP jest zaimplementowana ręcznie w bibliotece z pierwszego projektu. Składa sięwarstw liniowych i funkcji aktywacji, bez wykorzystania gotowych kontenerów składających całą sieć.
+
+% ==============================================================================
+% 2. ANALIZA DANYCH I ICH PRZYGOTOWANIE
+% ==============================================================================
+\section{Analiza danych i ich przygotowanie}
+
+\subsection{Charakterystyka zbioru i podział chronologiczny}
+
+Dostarczone dane obejmują 36 miast położonych w trzech krajach: 27 miast w Stanach Zjednoczonych, 6 w Izraelu oraz 3 w Kanadzie. Metadane geograficzne (szerokość i długość geograficzna oraz kraj) zapisano w pliku \texttt{city\_attributes.csv}, natomiast pomiary meteorologiczne rozdzielono na sześć szeregów godzinowych o stałym kroku równym jednej godzinie: temperaturę, prędkość wiatru, kierunek wiatru, wilgotność względną, ciśnienie atmosferyczne oraz tekstowy opis pogody.
+
+Zbiór jest odgórnie podzielony chronologicznie na część treningową (od 1 października 2012 roku od godziny 12:00 do 30 listopada 2016 roku, łącznie 36\,516 godzin) oraz testową (od 1 grudnia 2016 roku do 30 listopada 2017 roku do godziny 00:00, łącznie 8\,737 godzin). Kolejność kolumn odpowiadających miastom jest identyczna we wszystkich plikach. Aby uniknąć przecieku informacji z przyszłości, zbiór walidacyjny zostanie wydzielony chronologicznie z końcowego fragmentu danych treningowych (ostatnie 12 miesięcy), dzięki czemu walidacja obejmie pełny cykl czterech pór roku i odzwierciedli strukturę rocznego zbioru testowego. Warto odnotować wyraźne przesunięcie rozkładu klasy pozytywnej silnego wiatru między podzbiorami: w zbiorze treningowym dni z wiatrem $\ge 6\text{ m/s}$ stanowią $40{,}9\%$, natomiast w zbiorze testowym już $56{,}9\%$.
+
+\subsection{Korelacje cech i autokorelacja zmiennych docelowych}
+
+W celu zrozumienia struktury zależności między zmiennymi wykonano analizę korelacji Pearsona na dziennych agregacjach danych treningowych. Na rysunku~\ref{fig:corr_within_city} przedstawiono uśrednioną wewnątrz miast macierz korelacji cech dziennych. Widoczna jest silna współliniowość pomiędzy statystykami opisującymi tę samą wielkość fizyczną, w szczególności średniej, minimalnej i maksymalnej temperatury ($r = 0{,}96$) oraz średniej, maksymalnej i odchylenia standardowego prędkości wiatru ($r \in [0{,}54;\, 0{,}85]$). Temperatura silnie wiąże się z cyklem rocznym reprezentowanym przez składową cosinusową pory roku ($r = -0{,}80$). Wśród zależności międzymodalnych wyróżniają się ujemna korelacja temperatury z ciśnieniem ($r = -0{,}31$), związek bezchmurnej pogody z większą dobową zmiennością temperatury ($r = 0{,}44$) oraz dodatnia korelacja opadów deszczu z wilgotnością ($r = 0{,}42$).
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.86\textwidth]{figures/corr_within_city.png}
+    \caption{Uśredniona macierz korelacji Pearsona cech dziennych wewnątrz miast na zbiorze treningowym.}
+    \label{fig:corr_within_city}
+\end{figure}
+
+Kluczowe dla konstrukcji modelu są zależności opóźnione między cechami z trzech dni wejściowych (\texttt{I1}, \texttt{I2}, \texttt{I3}) a zmiennymi docelowymi dnia \texttt{O}, pokazane na rysunku~\ref{fig:corr_lagged_targets}. Średnia temperatura dnia \texttt{O} wykazuje bardzo wysoką korelację z temperaturą dni wejściowych, rosnącą wraz ze zbliżaniem się do horyzontu predykcji ($r = 0{,}83$ dla \texttt{I1}, $0{,}85$ dla \texttt{I2} oraz $0{,}88$ dla \texttt{I3}), przy jednoczesnym silnym wpływie pory roku ($r = -0{,}81$). W przypadku silnego wiatru zależności liniowe są istotnie słabsze: najsilniejsze korelacje osiągają maksymalna prędkość i odchylenie standardowe wiatru z dnia \texttt{I3} ($r = 0{,}27$) oraz jego średnia ($r = 0{,}23$). Wskazuje to, że klasyfikacja wiatru stanowi zadanie znacznie trudniejsze i bardziej nieliniowe niż regresja temperatury.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.80\textwidth]{figures/corr_lagged_targets.png}
+    \caption{Korelacje opóźnione cech z okna \texttt{I I I} oraz trendu \texttt{I3--I1} z celami dnia \texttt{O}.}
+    \label{fig:corr_lagged_targets}
+\end{figure}
+
+Uzupełnieniem analizy opóźnień jest funkcja autokorelacji obu zmiennych docelowych dla przesunięć od 1 do 7 dni (rysunek~\ref{fig:acf_targets}). Dla temperatury autokorelacja maleje bardzo powoli i dla horyzontu \texttt{I3} $\rightarrow$ \texttt{O} (opóźnienie 2 dni) utrzymuje się na poziomie około $0{,}88$. Dla silnego wiatru spadek jest znacznie bardziej stromy: z około $0{,}39$ przy opóźnieniu jednodniowym do $0{,}25$ przy opóźnieniu dwudniowym. Wyraźna różnica między opóźnieniem jedno- i dwudniowym uzasadnia zbadanie wariantu dwuetapowego z predykcją dnia pośredniego \texttt{X}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/acf_targets.png}
+    \caption{Funkcja autokorelacji średniej temperatury dziennej oraz wystąpienia silnego wiatru dla opóźnień 1--7 dni.}
+    \label{fig:acf_targets}
+\end{figure}
+
+Istotne znaczenie ma również zróżnicowanie geograficzne badanych lokalizacji. Rysunek~\ref{fig:corr_city_comparison} zestawia korelacje cech z dnia \texttt{I3} z celami dnia \texttt{O} dla trzech reprezentatywnych stref klimatycznych: morskiego Vancouver, kontynentalnego Chicago oraz pustynnego Phoenix. W Chicago silniejszy wiatr w dniu \texttt{I3} wiąże się z niższą temperaturą dnia \texttt{O} ($r = -0{,}34$), a składowa południkowa wiatru daje korelację dodatnią ($r = 0{,}32$), podczas gdy w Phoenix zależności te mają przeciwny znak. Podobnie w predykcji silnego wiatru temperatura i pora roku działają odmiennie w różnych strefach klimatycznych. Obserwacja ta bezpośrednio motywuje eksperymenty z jawnym kodowaniem miasta oraz porównaniem skalowania globalnego i liczonego osobno dla każdego miasta.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.95\textwidth]{figures/corr_city_comparison.png}
+    \caption{Porównanie korelacji cech z dnia \texttt{I3} z celami dnia \texttt{O} w wybranych strefach klimatycznych.}
+    \label{fig:corr_city_comparison}
+\end{figure}
+
+\subsection{Braki danych i strategia ich obsługi}
+
+W danych występują następujące braki
+\begin{itemize}
+    \item Skrajne doby w obu podzbiorach (test i train) są niepełne. Niepełne doby zostaną odrzucone, pozostawiając 1521 pełnych dób treningowych i 364 doby testowe.
+    \item W zbiorze testowym dla dziesięciu miast (Vancouver, San Francisco, Miami, Nowy Jork oraz miast w Izraelu) pomiary urywają się 28 października 2017 roku o godzinie 01:00 (pozostałe miasta mają dane do 30 listopada). Takich braków nie da się uzupełnić, więc wszystkie okna zawierające dni z tego zakresu trzeba pominąć w treningu
+    \item W danych treningowych występują punktowe oraz kilkugodzinne braki w wilgotności ($1{,}56\%$ komórek, najwięcej w Denver i Montrealu) oraz ciśnieniu ($0{,}67\%$, głównie w Vancouver), podczas gdy temperatura, wiatr i opis pogody są kompletne w ponad $99{,}99\%$. Krótkie luki godzinowe w obrębie cech wejściowych zostaną uzupełnione (przeniesienie ostatniej znanej wartości lub interpolacja wyłącznie z wcześniejszych godzin w obrębie danego miasta), a w przypadku braku całej doby wejściowej zastąpione średnią danego miasta wyznaczoną ze zbioru treningowego albo odrzuceniem niekompletnego okna. Okna z brakującą wartością docelową dnia \texttt{O} zawsze będą pomijane.
+\end{itemize}
+
+\subsection{Kodowanie cech, agregacja okna i podejścia do standaryzacji}
+
+Surowe pomiary temperatury zapisane są w kelwinach (zakres $242\text{--}321\text{ K}$), dlatego na wstępie zostaną przeliczone na stopnie Celsjusza. Zmienne kątowe i cykliczne, czyli kierunek wiatru $\theta \in [0^\circ, 360^\circ]$ oraz numer dnia w roku $d \in \{1,\dots,365\}$, wymagają zachowania ciągłości na granicy okresu. W tym celu porównamy wariant surowy z \emph{kodowaniem cyklicznym} za pomocą pary składowych $(\sin \varphi, \cos \varphi)$ oraz rozkładem wektora wiatru na składowe $(u, v)$. Dla tekstowej zmiennej \texttt{weather\_description} (51 unikalnych opisów w zbiorze treningowym i 53 w testowym) zestawimy kodowanie \emph{one-hot} z grupowaniem opisów w kilka głównych kategorii zjawisk (bezchmurnie, zachmurzenie, deszcz, śnieg, burza, mgła). Ponieważ różnice klimatyczne między lokalizacjami są wyraźne, przetestujemy trzy warianty kodowania miasta: brak jawnej informacji o mieście, współrzędne geograficzne (szerokość i długość) oraz kodowanie one-hot.
+
+Rozważane jest także kodowanie długości geograficznej jako wartości cyklicznej, podobnie jak kąta wiatru i dnia roku.
+
+W zakresie reprezentacji trzydniowego okna \texttt{I I I} porównamy dwa podejścia: bezpośrednie spłaszczenie wektorów cech z kolejnych dni oraz agregację statystyczną obejmującą dla każdego dnia wartości średnie, minimalne, maksymalne, odchylenie standardowe i zmianę (trend) między dniem \texttt{I1} a \texttt{I3}. Wyjścia sieci pozostają zgodne z naturą obu zadań: wartość ciągła dla średniej temperatury oraz prawdopodobieństwo klasy pozytywnej dla silnego wiatru.
+
+Różne skale wielkości fizycznych (ciśnienie rzędu $1000\text{ hPa}$ wobec prędkości wiatru rzędu kilku $\text{m/s}$) wymagają odpowiedniego przeskalowania cech przed podaniem do sieci. Porównamy dwa rodzaje transformacji: \emph{standaryzację} typu $z$-score, zdefiniowaną wzorem
+\begin{equation}
+    x' = \frac{x - \mu}{\sigma},
+\end{equation}
+oraz normalizację liniową min-max do przedziału $[0, 1]$ (lub $[-1, 1]$ przy aktywacji $\tanh$). Każdą z tych metod zbadamy w dwóch wariantach: globalnym (parametry $\mu, \sigma$ lub zakres wyznaczone wspólnie dla całego zbioru treningowego) oraz lokalnym (parametry liczone osobno dla każdego miasta osobno). W każdym przypadku statystyki skalowania będą wyznaczane wyłącznie na zbiorze treningowym i przenoszone na zbiory walidacyjny oraz testowy.
+
+% ==============================================================================
+% 3. ARCHITEKTURA SIECI, FUNKCJE KOSZTU I METODY UCZENIA
+% ==============================================================================
+\section{Architektura sieci, funkcje kosztu i metody uczenia}
+
+W badaniach wykorzystamy klasyczne sieci MLP złożone z warstw liniowych przeplatanych nieliniowymi funkcjami aktywacji. Analizie poddamy wpływ głębokości sieci oraz szerokości warstw na zdolność uogólniania. Zbadamy również wpływ schematu inicjalizacji wag — inicjalizacji Xaviera~\cite{he_xavier_init} dopasowanej do aktywacji symetrycznych oraz inicjalizacji He~\cite{he_xavier_init} dedykowanej dla aktywacji jednostronnych. W zakresie nieliniowości porównamy trzy klasyczne funkcje aktywacji: \emph{ReLU}, tangens hiperboliczny ($\tanh$) oraz funkcję sigmoidalną, oceniając ich wpływ na szybkość i stabilność zbieżności. Dodatkowo zbadamy wariant dwuetapowy wykorzystujący predykcję dnia pośredniego \texttt{X}: pierwszy model przewiduje parametry dnia \texttt{X} na podstawie okna \texttt{I I I}, a uzyskane prognozy zostają dołączone jako dodatkowe cechy wejściowe modelu przewidującego dzień \texttt{O}.
+
+Dobór funkcji kosztu ma bezpośredni wpływ na jakość przewidywań względem metryk końcowych. Dla regresji temperatury porównamy błąd średniokwadratowy (\emph{MSE}), średni błąd bezwzględny (\emph{MAE}) oraz \emph{stratę Hubera}~\cite{huber1964}, zdefiniowaną dla błędu $e = \hat{y} - y$ i progu $\delta > 0$ jako
+\begin{equation}
+    L_{\delta}(e) =
+    \begin{cases}
+        \frac{1}{2} e^2 & \text{dla } |e| \le \delta, \\
+        \delta \left(|e| - \frac{1}{2}\delta\right) & \text{dla } |e| > \delta.
+    \end{cases}
+\end{equation}
+Straty Hubera możemy użyć na dwa sposoby - z jednej strony celem jest unieknięcie dużych pomyłek, tak żeby jak najwięcej predykcji zmieściło się w przedziale $2^\circ\text{C}$. Odpowiada to użyciu uwypukleniu błędów dużych przez \emph{MSE} i umniejszeniu pozostałych przez \emph{MAE}. Z drugiej strony istnieje szansa, że takie podejście doprowadzi do zdestabilizowania sieci i zbytniego dopasowania się do obserwacji odstających. Dlatego jako drugi eksperyment zastosujemy stratę Hubera odwrotnie.
+W klasyfikacji silnego wiatru podstawową funkcją kosztu będzie binarna entropia krzyżowa (\emph{BCE}), przy ocenie jakości za pomocą metryki AUC.
+
+Uczenie wag odbywać się będzie metodą propagacji wstecznej w trybie mini-batch. Porównamy trzy algorytmy optymalizacji: klasyczny stochastyczny spadek po gradiencie (\emph{SGD}), optymalizator \emph{Adam}~\cite{kingma2015adam} adaptujący krok uczenia za pomocą estymat pierwszego i drugiego momentu gradientu oraz wariant \emph{AdamW}~\cite{loshchilov2019adamw} wprowadzający regularyzację wag, ograniczającą przeuczenie. Szczegółowe równania i opis działania wszystkich użytych optymalizatorów zostaną przedstawione w raporcie końcowym.
+
+% ==============================================================================
+% 4. HIPOTEZY BADAWCZE I PLAN EKSPERYMENTÓW
+% ==============================================================================
+\section{Hipotezy badawcze i plan eksperymentów}
+
+Na podstawie analizy wymagań oraz wyników wstępnej eksploracji danych postawiono sześć hipotez badawczych obejmujących wszystkie kluczowe obszary projektu. Po pierwsze, zakładamy, że kodowanie cykliczne pory roku i kierunku wiatru w połączeniu z jawną informacją o mieście oraz grupowaniem opisów pogody poprawi skuteczność obu zadań względem reprezentacji surowej. Po drugie, przewidujemy, że standaryzacja $z$-score liczona osobno dla każdego miasta usprawni uogólnianie w klasyfikacji silnego wiatru i regresji temperatury w porównaniu ze skalowaniem globalnym. Po trzecie, oczekujemy, że agregacja statystyczna dni z uwzględnieniem trendu między dniem \texttt{I1} a \texttt{I3} osiągnie lepszy stosunek dokładności do złożoności modelu niż proste spłaszczanie surowych danych.
+
+W odniesieniu do procesu uczenia zakładamy po czwarte, że TUTAJ hipoteza na temat Hubera. Po piąte, przewidujemy, że sieci z aktywacją ReLU i inicjalizacją He, uczone optymalizatorem AdamW, będą zbiegać szybciej i osiągną lepszy wynik walidacyjny niż warianty z funkcją sigmoidalną lub klasycznym SGD. Po szóste, weryfikacji poddamy hipotezę, że dołączenie predykcji dnia pośredniego \texttt{X} jako cechy wejściowej poprawi metrykę AUC dla silnego wiatru (ze względu na silny spadek autokorelacji między opóźnieniem jedno i dwudniowym), nawet jeśli dla temperatury zysk okaże się niewielki.
+
+Eksperymenty zostaną przeprowadzone w sposób kontrolowany: w pierwszej kolejności zbudujemy prosty model bazowy (\emph{baseline}), a następnie w kolejnych seriach badań będziemy zmieniać pojedynczy czynnik na tym samym podziale chronologicznym danych, oceniając wpływ każdej modyfikacji na zbiorze walidacyjnym. Zbiór testowy zostanie użyty wyłącznie do końcowej oceny wybranych modeli. Zbiorcze zestawienie planowanych osi eksperymentów zawiera tabela~\ref{tab:plan_eksperymentow}.
+
+\begin{table}[htbp]
+    \centering
+    \caption{Planowane serie eksperymentów porównawczych.}
+    \label{tab:plan_eksperymentow}
+    \begin{tabular}{@{}p{4.3cm}p{11.0cm}@{}}
+        \toprule
+        Obszar badawczy & Porównywane warianty \\
+        \midrule
+        Kodowanie cech & surowe vs cykliczne, miasto (brak / współrzędne / one-hot), opis pogody \\
+        Skalowanie danych & standaryzacja ($z$-score) vs min-max, globalne vs per-miasto \\
+        Agregacja okna \texttt{I I I} & spłaszczanie vs statystyki dzienne + trend\\
+        Funkcje kosztu & temperatura: MSE, MAE, Huber, berHu, wiatr: BCE (metryka AUC) \\
+        Architektura i aktywacje & liczba warstw ukrytych, szerokość warstw, ReLU / $\tanh$ / sigmoid, Xavier / He \\
+        Optymalizatory & zwykły SGD, Adam, AdamW \\
+        Dzień pośredni \texttt{X} & predykcja bezpośrednia \texttt{I I I} $\rightarrow$ \texttt{O} vs dwuetapowa \texttt{I I I} $\rightarrow$ \texttt{X} $\rightarrow$ \texttt{O} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+% ==============================================================================
+% 5. ARCHITEKTURA PROGRAMU I POWTARZALNOŚĆ WYNIKÓW
+% ==============================================================================
+\section{Architektura programu i powtarzalność wyników}
+
+Projekt zostanie zrealizowany w języku Python a implementacja podzielona na moduły. Główny moduł \texttt{nn1\_lib} zaimplementowano przy okazji projektu 1, używając tylko biblioteki \texttt{numpy}. Zawiera on warstwy liniowe, funkcje aktywacji, funkcje kosztu oraz pętlę uczenia metodą propagacji wstecznej. Biblioteka ta zostanie rozszerzona o brakujące warianty funkcji straty (Huber, berHu), optymalizatory (Adam, AdamW) oraz obliczenia metryk projektowych (odsetek trafień $\le 2^\circ\text{C}$ i AUC).
+
+Oddzielny moduł przetwarzania danych będzie odpowiadał za wczytywanie plików CSV, obsługę braków, agregację dobową, konstrukcję okien \texttt{I I I X O}, kodowanie cech oraz dopasowanie parametrów skalowania wyłącznie na zbiorze treningowym. Ostatni element architektury stanowi skrypt eksperymentalny uruchamiający zdefiniowane konfiguracje modeli, rejestrujący przebieg funkcji straty i metryk w kolejnych epokach oraz generujący wykresy na potrzeby raportu końcowego.
+
+W celu zagwarantowania pełnej powtarzalności eksperymentów wszystkie operacje losowe będą uwarunkowane ziarnem losowości w bibliotece \texttt{numpy}. Dla każdego przebiegu zapisywane będą ponadto dokładne parametry modelu, użyty podział chronologiczny oraz zestaw hiperparametrów uczenia.
 
 % ==============================================================================
 % BIBLIOGRAFIA
 % ==============================================================================
 \begin{thebibliography}{9}
+\bibitem{kaggle_weather}
+D. Beniaguev, \emph{Historical Hourly Weather Data 2012--2017}, Kaggle Dataset,
+\url{https://www.kaggle.com/selfishgene/historical-hourly-weather-data}.
+
 \bibitem{he_xavier_init}
 The Deep Hub, \emph{He and Xavier Weight Initialization Functions},
 \url{https://medium.com/thedeephub/he-and-xavier-weight-initialization-functions-acedc5322ce5}.
+
+\bibitem{huber1964}
+P. J. Huber, \emph{Robust Estimation of a Location Parameter}, Annals of Mathematical Statistics, 35(1), 73--101, 1964.
+
+\bibitem{kingma2015adam}
+D. P. Kingma, J. Ba, \emph{Adam: A Method for Stochastic Optimization}, International Conference on Learning Representations (ICLR), 2015.
+
+\bibitem{loshchilov2019adamw}
+I. Loshchilov, F. Hutter, \emph{Decoupled Weight Decay Regularization}, International Conference on Learning Representations (ICLR), 2019.
 \end{thebibliography}
 
 \end{document}
