@@ -82,7 +82,7 @@ Zadanie predykcji zostało sformułowane w oparciu o pięciodniowe, zachodzące 
 \end{equation}
 Tak zdefiniowane kryterium oznacza, że ważniejsze jest unikanie dużych pomyłek niż optymalizowanie predykcji tak, aby część punktów była bardzo dokładna kosztem poważnych błędów na pozostałych. Drugim zadaniem jest klasyfikacja binarna wystąpienia silnego wiatru, definiowanego jako pojawienie się w dniu \texttt{O} co najmniej jednego godzinowego pomiaru o prędkości równej co najmniej $6\text{ m/s}$. Skuteczność tej klasyfikacji oceniana jest za pomocą pola pod krzywą ROC (\emph{AUC}).
 
-Testowane modele będą tradycyjnym perceptronem wielowarstwowym, uczonym metodą propagacji wstecznej błędu. W rozwiązaniu nie stosuje się bardziej zaawansowanych technik głębokiego uczenia. Sieć MLP jest zaimplementowana ręcznie w bibliotece z pierwszego projektu. Składa sięwarstw liniowych i funkcji aktywacji, bez wykorzystania gotowych kontenerów składających całą sieć.
+Testowane modele będą tradycyjnym perceptronem wielowarstwowym, uczonym metodą propagacji wstecznej błędu. W rozwiązaniu nie stosuje się bardziej zaawansowanych technik głębokiego uczenia. Sieć MLP jest zaimplementowana ręcznie w bibliotece z pierwszego projektu. Składa się z warstw liniowych i funkcji aktywacji, bez wykorzystania gotowych kontenerów składających całą sieć.
 
 % ==============================================================================
 % 2. ANALIZA DANYCH I ICH PRZYGOTOWANIE
@@ -135,12 +135,9 @@ Istotne znaczenie ma również zróżnicowanie geograficzne badanych lokalizacji
 
 \subsection{Braki danych i strategia ich obsługi}
 
-W danych występują następujące braki
-\begin{itemize}
-    \item Skrajne doby w obu podzbiorach (test i train) są niepełne. Niepełne doby zostaną odrzucone, pozostawiając 1521 pełnych dób treningowych i 364 doby testowe.
-    \item W zbiorze testowym dla dziesięciu miast (Vancouver, San Francisco, Miami, Nowy Jork oraz miast w Izraelu) pomiary urywają się 28 października 2017 roku o godzinie 01:00 (pozostałe miasta mają dane do 30 listopada). Takich braków nie da się uzupełnić, więc wszystkie okna zawierające dni z tego zakresu trzeba pominąć w treningu
-    \item W danych treningowych występują punktowe oraz kilkugodzinne braki w wilgotności ($1{,}56\%$ komórek, najwięcej w Denver i Montrealu) oraz ciśnieniu ($0{,}67\%$, głównie w Vancouver), podczas gdy temperatura, wiatr i opis pogody są kompletne w ponad $99{,}99\%$. Krótkie luki godzinowe w obrębie cech wejściowych zostaną uzupełnione (przeniesienie ostatniej znanej wartości lub interpolacja wyłącznie z wcześniejszych godzin w obrębie danego miasta), a w przypadku braku całej doby wejściowej zastąpione średnią danego miasta wyznaczoną ze zbioru treningowego albo odrzuceniem niekompletnego okna. Okna z brakującą wartością docelową dnia \texttt{O} zawsze będą pomijane.
-\end{itemize}
+Skrajne doby w obu podzbiorach (test i train) są niepełne. Niepełne doby zostaną odrzucone, pozostawiając 1521 pełnych dób treningowych i 364 doby testowe. Ponadto w zbiorze testowym dla dziesięciu miast (Vancouver, San Francisco, Miami, Nowy Jork oraz sześciu miast Izraela) pomiary urywają się 28 października 2017 roku o godzinie 01:00, podczas gdy pozostałe lokalizacje mają odczyty do 30 listopada. Takich braków nie da się wiarygodnie uzupełnić, dlatego wszystkie okna zawierające dni z tego zakresu zostaną pominięte podczas ewaluacji na zbiorze testowym.
+
+W danych treningowych występują punktowe oraz kilkugodzinne braki w wilgotności ($1{,}56\%$ komórek, najwięcej w Denver i Montrealu) oraz ciśnieniu ($0{,}67\%$, głównie w Vancouver), podczas gdy temperatura, wiatr i opis pogody są kompletne w ponad $99{,}99\%$. Krótkie luki godzinowe w obrębie cech wejściowych zostaną uzupełnione (przeniesieniem ostatniej znanej wartości lub interpolacją wyłącznie z wcześniejszych godzin w obrębie danego miasta), a w przypadku braku całej doby wejściowej zastąpione średnią danego miasta wyznaczoną ze zbioru treningowego albo pominięte przez odrzucenie niekompletnego okna. Okna z brakującą wartością docelową dnia \texttt{O} zawsze będą pomijane.
 
 \subsection{Kodowanie cech, agregacja okna i podejścia do standaryzacji}
 
@@ -148,31 +145,38 @@ Surowe pomiary temperatury zapisane są w kelwinach (zakres $242\text{--}321\tex
 
 Rozważane jest także kodowanie długości geograficznej jako wartości cyklicznej, podobnie jak kąta wiatru i dnia roku.
 
-W zakresie reprezentacji trzydniowego okna \texttt{I I I} porównamy dwa podejścia: bezpośrednie spłaszczenie wektorów cech z kolejnych dni oraz agregację statystyczną obejmującą dla każdego dnia wartości średnie, minimalne, maksymalne, odchylenie standardowe i zmianę (trend) między dniem \texttt{I1} a \texttt{I3}. Wyjścia sieci pozostają zgodne z naturą obu zadań: wartość ciągła dla średniej temperatury oraz prawdopodobieństwo klasy pozytywnej dla silnego wiatru.
+W zakresie reprezentacji trzydniowego okna \texttt{I I I} porównamy dwa podejścia: bezpośrednie spłaszczenie surowych odczytów godzinowych (lub wektorów cech z kolejnych dni) oraz agregację statystyczną obejmującą dla każdego dnia wartości średnie, minimalne, maksymalne, odchylenie standardowe i zmianę (trend) między dniem \texttt{I1} a \texttt{I3}. Wyjścia sieci pozostają zgodne z naturą obu zadań: wartość ciągła dla średniej temperatury oraz prawdopodobieństwo klasy pozytywnej dla silnego wiatru.
 
 Różne skale wielkości fizycznych (ciśnienie rzędu $1000\text{ hPa}$ wobec prędkości wiatru rzędu kilku $\text{m/s}$) wymagają odpowiedniego przeskalowania cech przed podaniem do sieci. Porównamy dwa rodzaje transformacji: \emph{standaryzację} typu $z$-score, zdefiniowaną wzorem
 \begin{equation}
     x' = \frac{x - \mu}{\sigma},
 \end{equation}
-oraz normalizację liniową min-max do przedziału $[0, 1]$ (lub $[-1, 1]$ przy aktywacji $\tanh$). Każdą z tych metod zbadamy w dwóch wariantach: globalnym (parametry $\mu, \sigma$ lub zakres wyznaczone wspólnie dla całego zbioru treningowego) oraz lokalnym (parametry liczone osobno dla każdego miasta osobno). W każdym przypadku statystyki skalowania będą wyznaczane wyłącznie na zbiorze treningowym i przenoszone na zbiory walidacyjny oraz testowy.
+oraz normalizację liniową min-max do przedziału $[0, 1]$ (lub $[-1, 1]$ przy aktywacji $\tanh$). Każdą z tych metod zbadamy w dwóch wariantach: globalnym (parametry $\mu, \sigma$ lub zakres wyznaczone wspólnie dla całego zbioru treningowego) oraz lokalnym (parametry liczone osobno dla każdego miasta). W każdym przypadku statystyki skalowania będą wyznaczane wyłącznie na zbiorze treningowym i przenoszone na zbiory walidacyjny oraz testowy.
 
 % ==============================================================================
 % 3. ARCHITEKTURA SIECI, FUNKCJE KOSZTU I METODY UCZENIA
 % ==============================================================================
 \section{Architektura sieci, funkcje kosztu i metody uczenia}
 
-W badaniach wykorzystamy klasyczne sieci MLP złożone z warstw liniowych przeplatanych nieliniowymi funkcjami aktywacji. Analizie poddamy wpływ głębokości sieci oraz szerokości warstw na zdolność uogólniania. Zbadamy również wpływ schematu inicjalizacji wag — inicjalizacji Xaviera~\cite{he_xavier_init} dopasowanej do aktywacji symetrycznych oraz inicjalizacji He~\cite{he_xavier_init} dedykowanej dla aktywacji jednostronnych. W zakresie nieliniowości porównamy trzy klasyczne funkcje aktywacji: \emph{ReLU}, tangens hiperboliczny ($\tanh$) oraz funkcję sigmoidalną, oceniając ich wpływ na szybkość i stabilność zbieżności. Dodatkowo zbadamy wariant dwuetapowy wykorzystujący predykcję dnia pośredniego \texttt{X}: pierwszy model przewiduje parametry dnia \texttt{X} na podstawie okna \texttt{I I I}, a uzyskane prognozy zostają dołączone jako dodatkowe cechy wejściowe modelu przewidującego dzień \texttt{O}.
+W badaniach wykorzystamy klasyczne sieci MLP złożone z warstw liniowych przeplatanych nieliniowymi funkcjami aktywacji. Analizie poddamy wpływ głębokości sieci oraz szerokości warstw na zdolność uogólniania. Zbadamy również wpływ schematu inicjalizacji wag — inicjalizacji Xaviera~\cite{glorot2010} dopasowanej do aktywacji symetrycznych oraz inicjalizacji He~\cite{he2015} dedykowanej dla aktywacji jednostronnych. W zakresie nieliniowości porównamy trzy klasyczne funkcje aktywacji: \emph{ReLU}, tangens hiperboliczny ($\tanh$) oraz funkcję sigmoidalną, oceniając ich wpływ na szybkość i stabilność zbieżności. Dodatkowo zbadamy wariant dwuetapowy wykorzystujący predykcję dnia pośredniego \texttt{X}: pierwszy model przewiduje parametry dnia \texttt{X} na podstawie okna \texttt{I I I}, a uzyskane prognozy zostają dołączone jako dodatkowe cechy wejściowe modelu przewidującego dzień \texttt{O}.
 
-Dobór funkcji kosztu ma bezpośredni wpływ na jakość przewidywań względem metryk końcowych. Dla regresji temperatury porównamy błąd średniokwadratowy (\emph{MSE}), średni błąd bezwzględny (\emph{MAE}) oraz \emph{stratę Hubera}~\cite{huber1964}, zdefiniowaną dla błędu $e = \hat{y} - y$ i progu $\delta > 0$ jako
+Dobór funkcji kosztu ma bezpośredni wpływ na jakość przewidywań względem metryk końcowych. Dla regresji temperatury porównamy błąd średniokwadratowy (\emph{MSE}), średni błąd bezwzględny (\emph{MAE}), klasyczną \emph{stratę Hubera}~\cite{huber1964} oraz \emph{odwróconą stratę Hubera} (\emph{berHu})~\cite{owen2007berhu}. Dla błędu $e = \hat{y} - y$ i ustalonego progu $\delta > 0$ klasyczna strata Hubera dana jest wzorem
 \begin{equation}
     L_{\delta}(e) =
     \begin{cases}
         \frac{1}{2} e^2 & \text{dla } |e| \le \delta, \\
-        \delta \left(|e| - \frac{1}{2}\delta\right) & \text{dla } |e| > \delta.
+        \delta \left(|e| - \frac{1}{2}\delta\right) & \text{dla } |e| > \delta,
     \end{cases}
 \end{equation}
-Straty Hubera możemy użyć na dwa sposoby - z jednej strony celem jest unieknięcie dużych pomyłek, tak żeby jak najwięcej predykcji zmieściło się w przedziale $2^\circ\text{C}$. Odpowiada to użyciu uwypukleniu błędów dużych przez \emph{MSE} i umniejszeniu pozostałych przez \emph{MAE}. Z drugiej strony istnieje szansa, że takie podejście doprowadzi do zdestabilizowania sieci i zbytniego dopasowania się do obserwacji odstających. Dlatego jako drugi eksperyment zastosujemy stratę Hubera odwrotnie.
-W klasyfikacji silnego wiatru podstawową funkcją kosztu będzie binarna entropia krzyżowa (\emph{BCE}), przy ocenie jakości za pomocą metryki AUC.
+natomiast jej odwrócony wariant (berHu) definiuje się jako
+\begin{equation}
+    B_{\delta}(e) =
+    \begin{cases}
+        |e| & \text{dla } |e| \le \delta, \\
+        \dfrac{e^2 + \delta^2}{2\delta} & \text{dla } |e| > \delta.
+    \end{cases}
+\end{equation}
+Obie funkcje realizują odmienne podejście do błędów w zadaniu z progiem tolerancji $2^\circ\text{C}$. Klasyczna strata Hubera karze małe błędy kwadratowo, a duże liniowo, dzięki czemu uodparnia uczenie na skrajne obserwacje odstające. Z kolei funkcja berHu (zwłaszcza przy progu $\delta \approx 2^\circ\text{C}$) nakłada łagodniejszą, liniową karę na błędy mieszczące się w dopuszczalnym przedziale $2^\circ\text{C}$ oraz karę kwadratową na pomyłki większe, co bezpośrednio uwypukla duże błędy kosztem potencjalnie większej wrażliwości na anomalie pogodowe i ryzyka destabilizacji uczenia. Eksperymenty porównają oba warianty z klasycznymi miarami MSE oraz MAE. W klasyfikacji silnego wiatru podstawową funkcją kosztu będzie binarna entropia krzyżowa (\emph{BCE}), przy ocenie jakości za pomocą metryki AUC.
 
 Uczenie wag odbywać się będzie metodą propagacji wstecznej w trybie mini-batch. Porównamy trzy algorytmy optymalizacji: klasyczny stochastyczny spadek po gradiencie (\emph{SGD}), optymalizator \emph{Adam}~\cite{kingma2015adam} adaptujący krok uczenia za pomocą estymat pierwszego i drugiego momentu gradientu oraz wariant \emph{AdamW}~\cite{loshchilov2019adamw} wprowadzający regularyzację wag, ograniczającą przeuczenie. Szczegółowe równania i opis działania wszystkich użytych optymalizatorów zostaną przedstawione w raporcie końcowym.
 
@@ -183,7 +187,7 @@ Uczenie wag odbywać się będzie metodą propagacji wstecznej w trybie mini-bat
 
 Na podstawie analizy wymagań oraz wyników wstępnej eksploracji danych postawiono sześć hipotez badawczych obejmujących wszystkie kluczowe obszary projektu. Po pierwsze, zakładamy, że kodowanie cykliczne pory roku i kierunku wiatru w połączeniu z jawną informacją o mieście oraz grupowaniem opisów pogody poprawi skuteczność obu zadań względem reprezentacji surowej. Po drugie, przewidujemy, że standaryzacja $z$-score liczona osobno dla każdego miasta usprawni uogólnianie w klasyfikacji silnego wiatru i regresji temperatury w porównaniu ze skalowaniem globalnym. Po trzecie, oczekujemy, że agregacja statystyczna dni z uwzględnieniem trendu między dniem \texttt{I1} a \texttt{I3} osiągnie lepszy stosunek dokładności do złożoności modelu niż proste spłaszczanie surowych danych.
 
-W odniesieniu do procesu uczenia zakładamy po czwarte, że użycie straty Hubera (w wariancie klasycznym lub odwróconym) pozwoli uzyskać wyższy odsetek trafionych przewidywań temperatury w progu $2^\circ\text{C}$ niż samo MSE lub MAE, ponieważ lepiej godzi ona ograniczanie większych pomyłek z odpornością na pojedyncze anomalie pogodowe. Po piąte, przewidujemy, że sieci z aktywacją ReLU i inicjalizacją He, uczone optymalizatorem AdamW, będą zbiegać szybciej i osiągną lepszy wynik walidacyjny niż warianty z funkcją sigmoidalną lub klasycznym SGD. Po szóste, weryfikacji poddamy hipotezę, że dołączenie predykcji dnia pośredniego \texttt{X} jako cechy wejściowej poprawi metrykę AUC dla silnego wiatru (ze względu na silny spadek autokorelacji między opóźnieniem jedno i dwudniowym), nawet jeśli dla temperatury zysk okaże się niewielki.
+W odniesieniu do procesu uczenia zakładamy po czwarte, że użycie straty Hubera (w wariancie klasycznym lub odwróconym) pozwoli uzyskać wyższy odsetek trafionych przewidywań temperatury w progu $2^\circ\text{C}$ niż samo MSE lub MAE, ponieważ lepiej godzi ona ograniczanie większych pomyłek z odpornością na pojedyncze anomalie pogodowe. Po piąte, przewidujemy, że sieci z aktywacją ReLU i inicjalizacją He, uczone optymalizatorem AdamW, będą zbiegać szybciej i osiągną lepszy wynik walidacyjny niż warianty z funkcją sigmoidalną lub klasycznym SGD. Po szóste, weryfikacji poddamy hipotezę, że dołączenie predykcji dnia pośredniego \texttt{X} jako cechy wejściowej poprawi metrykę AUC dla silnego wiatru (ze względu na silny spadek autokorelacji między opóźnieniem jedno- i dwudniowym), nawet jeśli dla temperatury zysk okaże się niewielki.
 
 Eksperymenty zostaną przeprowadzone w sposób kontrolowany: w pierwszej kolejności zbudujemy prosty model bazowy (\emph{baseline}), a następnie w kolejnych seriach badań będziemy zmieniać pojedynczy czynnik na tym samym podziale chronologicznym danych, oceniając wpływ każdej modyfikacji na zbiorze walidacyjnym. Zbiór testowy zostanie użyty wyłącznie do końcowej oceny wybranych modeli. Zbiorcze zestawienie planowanych osi eksperymentów zawiera tabela~\ref{tab:plan_eksperymentow}.
 
@@ -211,7 +215,7 @@ Eksperymenty zostaną przeprowadzone w sposób kontrolowany: w pierwszej kolejno
 % ==============================================================================
 \section{Architektura programu i powtarzalność wyników}
 
-Projekt zostanie zrealizowany w języku Python a implementacja podzielona na moduły. Główny moduł \texttt{nn1\_lib} zaimplementowano przy okazji projektu 1, używając tylko biblioteki \texttt{numpy}. Zawiera on warstwy liniowe, funkcje aktywacji, funkcje kosztu oraz pętlę uczenia metodą propagacji wstecznej. Biblioteka ta zostanie rozszerzona o brakujące warianty funkcji straty (Huber, berHu), optymalizatory (Adam, AdamW) oraz obliczenia metryk projektowych (odsetek trafień $\le 2^\circ\text{C}$ i AUC).
+Projekt zostanie zrealizowany w języku Python, a implementacja podzielona na moduły. Główny moduł \texttt{nn1\_lib} zaimplementowano przy okazji projektu 1, używając tylko biblioteki \texttt{numpy}. Zawiera on warstwy liniowe, funkcje aktywacji, funkcje kosztu oraz pętlę uczenia metodą propagacji wstecznej. Biblioteka ta zostanie rozszerzona o brakujące warianty funkcji straty (Huber, berHu), optymalizatory (Adam, AdamW) oraz obliczenia metryk projektowych (odsetek trafień $\le 2^\circ\text{C}$ i AUC).
 
 Oddzielny moduł przetwarzania danych będzie odpowiadał za wczytywanie plików CSV, obsługę braków, agregację dobową, konstrukcję okien \texttt{I I I X O}, kodowanie cech oraz dopasowanie parametrów skalowania wyłącznie na zbiorze treningowym. Ostatni element architektury stanowi skrypt eksperymentalny uruchamiający zdefiniowane konfiguracje modeli, rejestrujący przebieg funkcji straty i metryk w kolejnych epokach oraz generujący wykresy na potrzeby raportu końcowego.
 
@@ -225,12 +229,17 @@ W celu zagwarantowania pełnej powtarzalności eksperymentów wszystkie operacje
 D. Beniaguev, \emph{Historical Hourly Weather Data 2012--2017}, Kaggle Dataset,
 \url{https://www.kaggle.com/selfishgene/historical-hourly-weather-data}.
 
-\bibitem{he_xavier_init}
-The Deep Hub, \emph{He and Xavier Weight Initialization Functions},
-\url{https://medium.com/thedeephub/he-and-xavier-weight-initialization-functions-acedc5322ce5}.
+\bibitem{glorot2010}
+X. Glorot, Y. Bengio, \emph{Understanding the difficulty of training deep feedforward neural networks}, Proceedings of the Thirteenth International Conference on Artificial Intelligence and Statistics (AISTATS), PMLR 9, 249--256, 2010.
+
+\bibitem{he2015}
+K. He, X. Zhang, S. Ren, J. Sun, \emph{Delving Deep into Rectifiers: Surpassing Human-Level Performance on ImageNet Classification}, Proceedings of the IEEE International Conference on Computer Vision (ICCV), 1026--1034, 2015.
 
 \bibitem{huber1964}
 P. J. Huber, \emph{Robust Estimation of a Location Parameter}, Annals of Mathematical Statistics, 35(1), 73--101, 1964.
+
+\bibitem{owen2007berhu}
+A. B. Owen, \emph{A robust hybrid of lasso and ridge regression}, Contemporary Mathematics, 443, 59--72, 2007.
 
 \bibitem{kingma2015adam}
 D. P. Kingma, J. Ba, \emph{Adam: A Method for Stochastic Optimization}, International Conference on Learning Representations (ICLR), 2015.
